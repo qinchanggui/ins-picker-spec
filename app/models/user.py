@@ -18,6 +18,18 @@ class UserProfile(BaseModel):
         default=None,
         description="已有保障，如 {'critical_illness': 50} 单位万"
     )
+    health_status: str = Field(
+        default="good",
+        pattern=r"^(good|substandard|high_risk)$",
+        description="健康状况: good/substandard/high_risk",
+    )
+    has_social_insurance: bool = Field(default=True, description="是否有社保")
+    debt_amount: float = Field(default=0, ge=0, description="负债金额（万元）")
+    risk_preference: str = Field(
+        default="balanced",
+        pattern=r"^(conservative|balanced|aggressive)$",
+        description="风险偏好: conservative/balanced/aggressive",
+    )
 
     model_config = {
         "json_schema_extra": {

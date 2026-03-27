@@ -86,7 +86,7 @@ class TestMatchProducts:
         """匹配医疗险"""
         products = filter_products(age=30, occupation_class=1)
         matched = match_products_for_type(products, "medical")
-        assert len(matched) <= 2
+        assert len(matched) <= 3
         for p in matched:
             assert p.insurance_type == "medical"
 

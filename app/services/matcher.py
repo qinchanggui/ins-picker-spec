@@ -8,7 +8,7 @@ from app.models.product import InsuranceProduct
 def match_products_for_type(
     products: list[InsuranceProduct],
     insurance_type: str,
-    top_n: int = 2,
+    top_n: int = 3,
 ) -> list[InsuranceProduct]:
     """为指定险种从候选产品中选出最佳匹配"""
     typed = [p for p in products if p.insurance_type == insurance_type]
@@ -66,6 +66,67 @@ def generate_reason(
         parts.append(f"关键数据：{'、'.join(data_parts)}")
 
     return "；".join(parts)
+
+
+def generate_pros(product: InsuranceProduct) -> list[str]:
+    """生成优点列表"""
+    pros = []
+    highlights = _parse_json_list(product.highlights)
+    for h in highlights[:3]:
+        pros.append(h)
+
+    items = _parse_json_list(product.coverage_items)
+    for item in items[:2]:
+        if item not in pros:
+            pros.append(item)
+
+    suitable = _parse_json_list(product.suitable_for)
+    if suitable:
+        pros.append(f"适合人群：{'、'.join(suitable[:2])}")
+
+    # 独立投保标记为优点
+    if "附加" not in product.name:
+        pros.append("可独立投保")
+    else:
+        pros.append("可叠加主险保障")
+
+    return pros
+
+
+def generate_cons(product: InsuranceProduct) -> list[str]:
+    """生成缺点/注意事项列表"""
+    cons = []
+
+    # 附加险需标注
+    if "附加" in product.name:
+        cons.append("需搭配主险购买")
+
+    # 等待期标注
+    if product.waiting_period and product.waiting_period > 0:
+        cons.append(f"等待期{product.waiting_period}天")
+
+    # 1年期标注续保
+    if product.coverage_period and "1年" in product.coverage_period:
+        cons.append("需每年续保")
+
+    return cons
+
+
+def determine_tag(index: int, total: int) -> str:
+    """根据排序位置确定标签"""
+    if total <= 1:
+        return "首选"
+    if index == 0:
+        return "首选"
+    elif index == 1:
+        return "备选"
+    else:
+        return "经济款"
+
+
+def check_is_standalone(product_name: str) -> bool:
+    """检查是否可独立投保"""
+    return "附加" not in product_name
 
 
 def _parse_json_list(s: str) -> list[str]:

@@ -21,6 +21,11 @@ class RecommendedProduct(BaseModel):
     premium_range: str = ""
     reason: str = Field(description="推荐理由")
     status: str = Field(default="", description="已有保障状态: 已有/不足/空")
+    pros: list[str] = Field(default_factory=list, description="优点列表")
+    cons: list[str] = Field(default_factory=list, description="缺点/注意事项列表")
+    tag: str = Field(default="", description="标签：首选/备选/经济款")
+    is_standalone: bool = Field(default=True, description="是否可独立投保")
+    health_note: str = Field(default="", description="健康告知相关提示")
 
 
 class UserProfileSummary(BaseModel):
@@ -41,4 +46,5 @@ class RecommendationPlan(BaseModel):
     annual_budget_max: float = Field(description="年保费预算上限 (万元)")
     budget_allocations: list[BudgetAllocation] = Field(default_factory=list)
     recommended_products: list[RecommendedProduct] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list, description="方案级警告提示")
     disclaimer: str

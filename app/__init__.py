@@ -20,10 +20,12 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    from app.routers import recommend, products, insurance_types
+    from app.routers import recommend, products, insurance_types, plan, compare
     app.include_router(recommend.router, prefix="/api/v1", tags=["推荐"])
     app.include_router(products.router, prefix="/api/v1", tags=["产品"])
     app.include_router(insurance_types.router, prefix="/api/v1", tags=["险种与预算"])
+    app.include_router(plan.router, prefix="/api/v1", tags=["配置规划"])
+    app.include_router(compare.router, prefix="/api/v1", tags=["产品对比"])
 
     @app.get("/health")
     def health_check():

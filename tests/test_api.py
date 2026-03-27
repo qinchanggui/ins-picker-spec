@@ -82,6 +82,142 @@ class TestRecommendAPI:
             if p["insurance_type"] == "critical_illness":
                 assert p["status"] != ""
 
+    def test_recommend_product_fields(self):
+        """推荐产品包含 pros/cons/tag/is_standalone 字段"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        products = data["recommended_products"]
+        assert len(products) > 0
+        for p in products:
+            assert "pros" in p
+            assert "cons" in p
+            assert "tag" in p
+            assert "is_standalone" in p
+            assert isinstance(p["pros"], list)
+            assert isinstance(p["cons"], list)
+            assert p["tag"] in ("首选", "备选", "经济款")
+            assert isinstance(p["is_standalone"], bool)
+
+    def test_recommend_new_user_fields(self):
+        """测试 UserProfile 新增字段"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "good",
+            "has_social_insurance": True,
+            "debt_amount": 50.0,
+            "risk_preference": "balanced",
+        })
+        assert resp.status_code == 200
+
+    def test_recommend_top3_per_type(self):
+        """每险种最多推荐3个产品"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        type_counts: dict[str, int] = {}
+        for p in data["recommended_products"]:
+            type_counts[p["insurance_type"]] = type_counts.get(p["insurance_type"], 0) + 1
+        for ins_type, count in type_counts.items():
+            assert count <= 3, f"{ins_type} 推荐了 {count} 个产品，应 <= 3"
+
+
+class TestHealthStatusAPI:
+    """健康告知过滤测试"""
+
+    def test_health_good_no_filter(self):
+        """健康状况良好：所有险种可推荐"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "good",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        types = {p["insurance_type"] for p in data["recommended_products"]}
+        assert len(types) >= 3  # 良好健康可推荐多种险种
+
+    def test_health_good_no_health_note(self):
+        """健康状况良好：无健康提示"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "good",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            assert p["health_note"] == ""
+
+    def test_health_substandard_has_note(self):
+        """亚健康：重疾险和寿险有健康提示"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "substandard",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] in ("critical_illness", "life"):
+                assert p["health_note"] != ""
+
+    def test_health_high_risk_only_accident_medical(self):
+        """高风险：只推荐意外险和部分医疗险"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "high_risk",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        types = {p["insurance_type"] for p in data["recommended_products"]}
+        assert types.issubset({"accident", "medical"})
+
+    def test_health_high_risk_medical_has_note(self):
+        """高风险：医疗险有健康提示"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "high_risk",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] == "medical":
+                assert "健康告知" in p["health_note"] or "除外" in p["health_note"]
+
+    def test_warnings_field_exists(self):
+        """推荐结果包含 warnings 字段"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "warnings" in data
+        assert isinstance(data["warnings"], list)
+
+    def test_health_note_field_exists(self):
+        """推荐产品包含 health_note 字段"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+            "health_status": "substandard",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            assert "health_note" in p
+            assert isinstance(p["health_note"], str)
+
 
 class TestProductsAPI:
     """产品接口测试"""
@@ -147,3 +283,55 @@ class TestHealthCheck:
         resp = client.get("/health")
         assert resp.status_code == 200
         assert resp.json()["status"] == "ok"
+
+
+class TestPlanTimelineAPI:
+    """配置时间线接口测试"""
+
+    def test_timeline_basic(self):
+        """基本时间线查询"""
+        resp = client.get("/api/v1/plan/timeline", params={
+            "age": 24, "annual_income": 2.4, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["current_age"] == 24
+        assert data["annual_income"] == 2.4
+        assert data["family_role"] == "single"
+        assert len(data["stages"]) > 0
+
+    def test_timeline_stages_structure(self):
+        """每个阶段包含必要字段"""
+        resp = client.get("/api/v1/plan/timeline", params={
+            "age": 30, "annual_income": 20, "family_role": "married_primary",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for stage in data["stages"]:
+            assert "age_range" in stage
+            assert "priority" in stage
+            assert "insurance_types" in stage
+            assert "reason" in stage
+            assert "estimated_budget" in stage
+            assert stage["priority"] in ("必选", "推荐", "可选")
+            assert len(stage["insurance_types"]) > 0
+
+    def test_timeline_only_future_stages(self):
+        """只返回当前及未来阶段"""
+        resp = client.get("/api/v1/plan/timeline", params={
+            "age": 55, "annual_income": 15, "family_role": "retired",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        # 55岁属于56-65之前的阶段(46-55)，所以应包含46-55及之后
+        assert len(data["stages"]) > 0
+        # 确保没有 18-25 等早期阶段
+        for stage in data["stages"]:
+            assert "18-25" not in stage["age_range"] or data["current_age"] <= 25
+
+    def test_timeline_invalid_age(self):
+        """无效年龄返回422"""
+        resp = client.get("/api/v1/plan/timeline", params={
+            "age": 15, "annual_income": 10, "family_role": "single",
+        })
+        assert resp.status_code == 422
