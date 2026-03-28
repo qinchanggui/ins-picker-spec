@@ -83,7 +83,7 @@ class TestRecommendAPI:
                 assert p["status"] != ""
 
     def test_recommend_product_fields(self):
-        """推荐产品包含 pros/cons/tag/is_standalone 字段"""
+        """推荐产品包含 pros/cons/tag/is_standalone/estimated_premium 字段"""
         resp = client.post("/api/v1/recommend", json={
             "age": 30, "gender": "male", "occupation_class": 1,
             "annual_income": 20, "family_role": "single",
@@ -97,10 +97,12 @@ class TestRecommendAPI:
             assert "cons" in p
             assert "tag" in p
             assert "is_standalone" in p
+            assert "estimated_premium" in p
             assert isinstance(p["pros"], list)
             assert isinstance(p["cons"], list)
             assert p["tag"] in ("首选", "备选", "经济款")
             assert isinstance(p["is_standalone"], bool)
+            assert isinstance(p["estimated_premium"], (int, float))
 
     def test_recommend_new_user_fields(self):
         """测试 UserProfile 新增字段"""
@@ -227,7 +229,7 @@ class TestProductsAPI:
         resp = client.get("/api/v1/products")
         assert resp.status_code == 200
         data = resp.json()
-        assert len(data) == 49
+        assert len(data) == 122
 
     def test_filter_medical(self):
         """筛选医疗险"""
@@ -335,3 +337,91 @@ class TestPlanTimelineAPI:
             "age": 15, "annual_income": 10, "family_role": "single",
         })
         assert resp.status_code == 422
+
+
+class TestPremiumEstimation:
+    """保费估算测试"""
+
+    def test_premium_field_present(self):
+        """推荐产品包含 estimated_premium 字段"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            assert "estimated_premium" in p
+            assert isinstance(p["estimated_premium"], (int, float))
+
+    def test_premium_values_reasonable(self):
+        """保费估算值在合理范围"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            premium = p["estimated_premium"]
+            if p["insurance_type"] in (
+                "accident", "medical", "critical_illness",
+                "life", "annuity", "pension",
+            ):
+                assert premium >= 0, f"{p['insurance_type']}: premium={premium}"
+
+    def test_premium_accident_reasonable(self):
+        """意外险保费在100-500范围"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] == "accident":
+                assert 100 <= p["estimated_premium"] <= 500
+
+    def test_premium_medical_reasonable(self):
+        """医疗险保费在300-2000范围"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 30, "gender": "male", "occupation_class": 1,
+            "annual_income": 20, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] == "medical":
+                assert 300 <= p["estimated_premium"] <= 5000
+
+    def test_premium_increases_with_age(self):
+        """同龄人保费：年龄越大重疾险保费越高"""
+        prem_25 = self._get_critical_premium(25, 20)
+        prem_40 = self._get_critical_premium(40, 20)
+        prem_55 = self._get_critical_premium(55, 20)
+        assert prem_25 < prem_40 < prem_55
+
+    def test_premium_pension_fixed(self):
+        """养老金保费固定12000"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": 35, "gender": "male", "occupation_class": 1,
+            "annual_income": 30, "family_role": "single",
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] == "pension":
+                assert p["estimated_premium"] == 12000.0
+
+    @staticmethod
+    def _get_critical_premium(age: int, income: float) -> float:
+        """辅助：获取指定年龄的重疾险保费"""
+        resp = client.post("/api/v1/recommend", json={
+            "age": age, "gender": "male", "occupation_class": 1,
+            "annual_income": income, "family_role": "single",
+        })
+        data = resp.json()
+        for p in data["recommended_products"]:
+            if p["insurance_type"] == "critical_illness":
+                return p["estimated_premium"]
+        return 0

@@ -26,6 +26,8 @@ class RecommendedProduct(BaseModel):
     tag: str = Field(default="", description="标签：首选/备选/经济款")
     is_standalone: bool = Field(default=True, description="是否可独立投保")
     health_note: str = Field(default="", description="健康告知相关提示")
+    estimated_premium: float = Field(default=-1, description="预估年保费（元），-1表示无法估算")
+    comparison: str = Field(default="", description="与同险种首选产品的对比说明")
 
 
 class UserProfileSummary(BaseModel):

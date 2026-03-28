@@ -56,9 +56,9 @@ class TestFilterProducts:
             assert p.occupation_limit >= 3
 
     def test_filter_all_products(self):
-        """无过滤条件返回所有49个"""
+        """无过滤条件返回所有产品（当前122个）"""
         products = filter_products()
-        assert len(products) == 49
+        assert len(products) == 122
 
 
 class TestOccupationRules:
@@ -91,10 +91,11 @@ class TestMatchProducts:
             assert p.insurance_type == "medical"
 
     def test_match_returns_empty_for_unknown_type(self):
-        """未知险种返回空"""
+        """未知险种返回空（无匹配产品）"""
         products = filter_products(age=30)
         matched = match_products_for_type(products, "unknown_type")
-        assert matched == []
+        # 新版评分会先按险种过滤，未知类型无匹配，返回空
+        assert len(matched) == 0
 
     def test_match_top_n(self):
         """返回不超过 top_n 个"""
@@ -107,11 +108,11 @@ class TestGenerateReason:
     """推荐理由生成测试"""
 
     def test_reason_contains_required_parts(self):
-        """理由包含匹配原因"""
+        """理由包含年龄匹配信息"""
         products = filter_products(age=30, occupation_class=1)
         if products:
             reason = generate_reason(products[0], 30, 20)
-            assert "匹配原因" in reason
+            assert "30岁" in reason
 
     def test_reason_for_product_with_highlights(self):
         """有亮点的产品理由更丰富"""
@@ -122,4 +123,4 @@ class TestGenerateReason:
             coverage_period="1年", waiting_period=30,
         )
         reason = generate_reason(p, 30, 20)
-        assert "匹配原因" in reason
+        assert "30岁" in reason
